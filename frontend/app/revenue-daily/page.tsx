@@ -654,6 +654,15 @@ function HistoryForecast({ day }: { day: string }) {
   // columnas no tiene por que coincidir con el corte entre History y Forecast.
   const finHistory = data.rows.map((r) => r.block).lastIndexOf("History");
   const finForecast = data.rows.map((r) => r.block).lastIndexOf("Forecast");
+  // El RANGO del bloque Forecast, para decirlo en el renglon del porcentaje:
+  // la base son esos dias y no todo el mes, y sin el rango hay que deducirlo
+  // contando filas (owner, 2026-12-01: «que ponga aca en bracket (18-30 Nov)
+  // para que se tenga claro de sale»).
+  const diasFcst = data.rows.filter((r) => r.block === "Forecast");
+  const rangoFcst = diasFcst.length
+    ? `${diasFcst[0].day}\u2013${diasFcst[diasFcst.length - 1].day} `
+      + new Date(diasFcst[0].date + "T12:00:00").toLocaleString("en-US", { month: "short" })
+    : "";
   return (
     <div className="print-page-break">
       <div className="mb-2 print-section-title text-center text-lg font-bold uppercase tracking-wide text-ink/85">
@@ -724,7 +733,8 @@ function HistoryForecast({ day }: { day: string }) {
               comprobar el renglon, y un numero que no se puede comprobar se
               cree o no se cree, pero no se verifica. */}
           <HfCierreRow
-            label={`On property sales \u2014 ${(data.cierre.sop_pct * 100).toFixed(1)}% of $${money(data.totals.forecast.rooms_revenue)} room revenue forecast`}
+            label={`On property sales — ${(data.cierre.sop_pct * 100).toFixed(1)}% of $${money(data.totals.forecast.rooms_revenue)} room revenue forecast`
+                   + (rangoFcst ? ` (${rangoFcst})` : "")}
             v={data.cierre.sales_on_property} sutil />
           <HfCierreRow label="Total on the books for the month"
                        v={data.cierre.on_the_books} fuerte />
