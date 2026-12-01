@@ -54,10 +54,12 @@ PARAM_DEFS: list[dict] = [
     },
     {
         "key": "ontb_sales_on_property_pct", "type": "number",
-        "default": "0.126",
+        # Owner, 2026-12-01: «debe ser 12%». Antes era 0.126, que venia de la
+        # formula F31 de su Excel.
+        "default": "0.12",
         "label": "Sales on Property % (On The Books)", "group": "On The Books",
-        "affects": "Tab 8 NET GAP",
-        "help": "Fraccion del Forecast Rooms Only estimada como gasto en propiedad (formula F31 del Excel: 0.126 = 12.6%).",
+        "affects": "Tab 8 NET GAP · Tab 3 cierre del mes",
+        "help": "Fraccion del Forecast Rooms Only que se estima como consumo en propiedad (desayunos, tours, spa). Owner 2026-12-01: 12%. Antes 12.6%, de la formula F31 del Excel. ⚠️ Mueve DOS pantallas: el NET GAP de Tab 8 y el cierre del mes de la hoja 3.",
     },
     {
         "key": "ontb_rooms_cost_center", "type": "text",
