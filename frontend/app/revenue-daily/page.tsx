@@ -647,7 +647,7 @@ function HistoryForecast({ day }: { day: string }) {
 
           Las dos restas van en el MISMO sentido -- on the books menos la
           referencia -- para que el signo signifique siempre lo mismo. */}
-      <table className="mx-auto mt-3 w-[70%] text-xs">
+      <table className="hf-cierre mx-auto mt-3 w-[70%] text-xs">
         <tbody>
           <HfCierreRow
             label={`On property sales — ${(data.cierre.sop_pct * 100).toFixed(1)}% of room revenue forecast`}
