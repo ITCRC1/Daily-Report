@@ -54,6 +54,7 @@ type HfRow = {
   occ: number; occ_pct: number; revenue: number; rooms_revenue: number;
   adr: number; pax: number; loaded: boolean;
 };
+type HfTotals = { history: HfTotal; forecast: HfTotal; month: HfTotal };
 type HfTotal = {
   // Sin `label`: el texto lo arma esta pantalla. El backend calcula.
   days: number; available: number; occ: number; occ_pct: number;
@@ -473,10 +474,43 @@ type OperaValReport = {
 // recortado y sin aviso.
 const HF_W = ["23%", "13%", "13%", "20%", "21%", "10%"];
 
-function HfHalf({ rows }: { rows: HfRow[] }) {
+/** Una fila de subtotal dentro de la tabla diaria.
+ *
+ *  ⚠️ Lleva los totales del BLOQUE ENTERO, no los de esta mitad. El mes se
+ *  parte en dos columnas para que entre en la hoja, pero «HISTORY» es un
+ *  bloque solo: un subtotal de media columna no significa nada y se sumaria
+ *  mal si alguien lo copia. */
+function HfSubtotal({ label, t, grande }: {
+  label: string; t: HfTotal; grande?: boolean;
+}) {
+  const st: React.CSSProperties = {
+    padding: "4px 10px", fontSize: 11.5, fontWeight: 700,
+    borderTop: "2px solid #0b0f0d",
+    background: grande ? "#dcebe3" : "#eef2ef",
+  };
+  const stN: React.CSSProperties = {
+    ...st, textAlign: "right", fontFamily: "var(--font-mono)", whiteSpace: "nowrap",
+  };
+  return (
+    <tr>
+      <td style={st}>{label}</td>
+      <td style={stN}>{num(t.occ)}</td>
+      <td style={stN}>{(t.occ_pct * 100).toFixed(1)}%</td>
+      <td style={stN}>${money(t.revenue)}</td>
+      <td style={stN}>${money(t.adr)}</td>
+      <td style={stN}>{num(t.pax)}</td>
+    </tr>
+  );
+}
+
+function HfHalf({ rows, desde, totals, finHistory, finForecast, mesLabel }: {
+  rows: HfRow[]; desde: number; totals: HfTotals;
+  finHistory: number; finForecast: number; mesLabel: string;
+}) {
   const out: ReactNode[] = [];
   let bloque = "";
-  for (const r of rows) {
+  rows.forEach((r, k) => {
+    const i = desde + k;   // indice GLOBAL, para saber si el bloque cierra aqui
     if (r.block !== bloque) {
       out.push(
         <tr key={`band-${r.date}`} className="hf-band">
@@ -500,7 +534,16 @@ function HfHalf({ rows }: { rows: HfRow[] }) {
         <td className={tdN}>{num(r.pax)}</td>
       </tr>
     );
-  }
+    // El subtotal va donde el bloque TERMINA, caiga en la columna que caiga.
+    if (i === finHistory) {
+      out.push(<HfSubtotal key="st-h" label="Total History" t={totals.history} />);
+    }
+    if (i === finForecast) {
+      out.push(<HfSubtotal key="st-f" label="Total Forecast" t={totals.forecast} />);
+      out.push(<HfSubtotal key="st-m" label={`GRAND TOTAL ${mesLabel.toUpperCase()}`}
+                           t={totals.month} grande />);
+    }
+  });
   return (
     <table className="w-full rounded-lg border border-ink/10 text-xs">
       <colgroup>{HF_W.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
@@ -607,6 +650,10 @@ function HistoryForecast({ day }: { day: string }) {
   // avisarlo dice lo contrario.
   const sinCargar = data.rows.filter(
     (r) => r.block === "History" && !r.loaded).length;
+  // Donde termina cada bloque, en indices GLOBALES: el corte entre las dos
+  // columnas no tiene por que coincidir con el corte entre History y Forecast.
+  const finHistory = data.rows.map((r) => r.block).lastIndexOf("History");
+  const finForecast = data.rows.map((r) => r.block).lastIndexOf("Forecast");
   return (
     <div className="print-page-break">
       <div className="mb-2 print-section-title text-center text-lg font-bold uppercase tracking-wide text-ink/85">
@@ -700,8 +747,10 @@ function HistoryForecast({ day }: { day: string }) {
           por qué un total puede salir corto, y debajo del detalle no los lee
           nadie. */}
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <HfHalf rows={data.rows.slice(0, mitad)} />
-        <HfHalf rows={data.rows.slice(mitad)} />
+        <HfHalf rows={data.rows.slice(0, mitad)} desde={0} totals={data.totals}
+                finHistory={finHistory} finForecast={finForecast} mesLabel={data.month_label} />
+        <HfHalf rows={data.rows.slice(mitad)} desde={mitad} totals={data.totals}
+                finHistory={finHistory} finForecast={finForecast} mesLabel={data.month_label} />
       </div>
       <p className="mt-1 text-[11px] text-ink/60">
         HISTORY: all from the Daily — Total Revenue from the grand total, ADR Rooms Only
