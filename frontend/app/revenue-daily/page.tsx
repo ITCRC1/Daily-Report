@@ -65,6 +65,12 @@ type HfReport = {
   snapshot_mas_reciente: string | null;
   /** Hay un corte posterior al usado, pero no trae estos días. */
   corte_mas_nuevo_sin_datos: boolean;
+  /** Dónde cierra el mes con lo reservado, contra el Forecast y el Budget. */
+  cierre: {
+    sop_pct: number; sales_on_property: number; on_the_books: number;
+    forecast_mes: number; budget_mes: number;
+    vs_forecast: number; vs_budget: number;
+  };
   otb_sin_revenue: boolean;
   columns: string[]; rows: HfRow[];
   totals: { history: HfTotal; forecast: HfTotal; month: HfTotal };
@@ -513,6 +519,41 @@ function HfHalf({ rows }: { rows: HfRow[] }) {
   );
 }
 
+/** Una línea del cierre del mes.
+ *
+ *  `fuerte` = el total que el dueño busca; `signo` = una diferencia, que se
+ *  pinta según esté arriba o abajo de la referencia; `sutil` = el componente
+ *  que explica, no el resultado.
+ *
+ *  ⚠️ Color Y marca de tinta juntos: Chrome imprime sin gráficos de fondo por
+ *  defecto, y un número que sólo se distingue por su lavado sale igual que
+ *  los demás en el PDF que se manda. */
+function HfCierreRow({ label, v, fuerte, signo, sutil }: {
+  label: string; v: number; fuerte?: boolean; signo?: boolean; sutil?: boolean;
+}) {
+  const bajo = signo && v < 0;
+  return (
+    <tr>
+      <td style={{
+        padding: "4px 10px", fontSize: 11.5,
+        fontWeight: fuerte || signo ? 700 : 400,
+        color: sutil ? "var(--text-secondary)" : undefined,
+        borderTop: fuerte || signo ? "2px solid #0b0f0d" : "1px solid #dfe4e0",
+        background: fuerte ? "#dcebe3" : signo ? "#f4f6f4" : undefined,
+      }}>{label}</td>
+      <td style={{
+        padding: "4px 10px", fontSize: 11.5, textAlign: "right",
+        fontFamily: "var(--font-mono)", whiteSpace: "nowrap",
+        fontWeight: fuerte || signo ? 700 : 400,
+        color: sutil ? "var(--text-secondary)" : bajo ? "#cd3045"
+               : signo ? "#2a7c5a" : undefined,
+        borderTop: fuerte || signo ? "2px solid #0b0f0d" : "1px solid #dfe4e0",
+        background: fuerte ? "#dcebe3" : signo ? "#f4f6f4" : undefined,
+      }}>${money(v)}</td>
+    </tr>
+  );
+}
+
 function HfTotalRow({ t, label }: { t: HfTotal; label: string }) {
   return (
     <tr className="border-t border-ink/8 font-bold">
@@ -551,7 +592,7 @@ function HistoryForecast({ day }: { day: string }) {
   return (
     <div className="print-page-break">
       <div className="mb-2 print-section-title text-center text-lg font-bold uppercase tracking-wide text-ink/85">
-        History and Forecast — rest of the month · {data.month_label}
+        Month to Day Summary versus Forecast and Budget · {data.month_label}
       </div>
       {/* Se IMPRIME, igual que el otro aviso. Un corte posterior que no trae
           estos días significa que el archivo del último día no servía --
@@ -601,6 +642,29 @@ function HistoryForecast({ day }: { day: string }) {
           <HfTotalRow t={data.totals.month} label={`TOTAL ${data.month_label.toUpperCase()}`} />
         </tbody>
       </table>
+      {/* Dónde cierra el mes. Owner, 2026-12-01: «on the books menos forecast
+          y on the books menos budget, para ver qué tan bajo estoy».
+
+          Las dos restas van en el MISMO sentido -- on the books menos la
+          referencia -- para que el signo signifique siempre lo mismo. */}
+      <table className="mx-auto mt-3 w-[70%] text-xs">
+        <tbody>
+          <HfCierreRow
+            label={`On property sales — ${(data.cierre.sop_pct * 100).toFixed(1)}% of room revenue forecast`}
+            v={data.cierre.sales_on_property} sutil />
+          <HfCierreRow label="Total on the books for the month"
+                       v={data.cierre.on_the_books} fuerte />
+          <HfCierreRow label="Total forecast for the month" v={data.cierre.forecast_mes} />
+          <HfCierreRow label="On the books vs forecast" v={data.cierre.vs_forecast} signo />
+          <HfCierreRow label="Total budget for the month" v={data.cierre.budget_mes} />
+          <HfCierreRow label="On the books vs budget" v={data.cierre.vs_budget} signo />
+        </tbody>
+      </table>
+
+      <div className="mt-4 mb-2 print-section-title text-center text-xl font-bold uppercase tracking-wide text-ink/85">
+        Confirmed Reservations by Day · {data.month_label}
+      </div>
+
       {/* El detalle va DEBAJO del resumen. Owner, 2026-12-01: *«necesito que
           el dueño vea primero el summary y después la tabla de History and
           Forecast»*. Quien abre el reporte quiere el total del mes y el corte

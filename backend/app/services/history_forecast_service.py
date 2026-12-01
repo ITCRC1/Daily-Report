@@ -34,10 +34,11 @@ from datetime import timedelta
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.engine.history_forecast import armar_hoja
+from app.engine.history_forecast import armar_hoja, cierre_del_mes
 from app.engine.room_stats import NON_REVENUE_MARKET_CODES, room_stats_rollup
 from app.models import OccupancyStat, OtbDaily, Property, RoomStat
-from app.services import inventory_service, ontb_service, revenue_service
+from app.services import (config_service, inventory_service, ontb_service,
+                          revenue_service)
 
 
 # El reporte entero esta en ingles ("Daily Revenue Report", "TODAY",
@@ -192,6 +193,19 @@ async def history_forecast_report(session: AsyncSession, business_date: date_cls
 
     hoja = armar_hoja(dias, business_date, history, forecast,
                       await inventory_service.tramos(session, pid))
+
+    # Dónde cierra el mes contra el Forecast y el Budget. Los dos salen del
+    # MISMO Daily -- `fact_forecast` y `fact_budget` por outlet, con los
+    # helpers que ya alimentan el cuadro FULL MONTH RESULT del Tab 3 -- para
+    # que la hoja 3 y la tabla de arriba no puedan decir cifras distintas.
+    budget_mes = sum((await revenue_service._budget_by_outlet_column(
+        session, pid, month_start, month_end)).values())
+    forecast_mes = sum((await revenue_service._forecast_by_outlet_column(
+        session, pid, month_start, month_end)).values())
+    sop_pct = await config_service.get_float(session, pid, "ontb_sales_on_property_pct")
+    cierre = cierre_del_mes(hoja["totals"]["month"], hoja["totals"]["forecast"],
+                            sop_pct=sop_pct, forecast_mes=forecast_mes,
+                            budget_mes=budget_mes)
     return {
         "business_date": business_date.isoformat(),
         "property": property_code,
@@ -201,6 +215,7 @@ async def history_forecast_report(session: AsyncSession, business_date: date_cls
         # De qué corte de Opera salió el Forecast. None = no hay OTB cargado
         # hasta esa fecha, y entonces los días por venir salen en cero: la hoja
         # lo dice en vez de aparentar un mes flojo.
+        "cierre": cierre,
         "snapshot_date": snapshot.isoformat() if snapshot else None,
         # El corte más nuevo que existe, sirva o no. Si es posterior al que se
         # usó, el archivo de ese día no traía estos días -- y la hoja lo dice

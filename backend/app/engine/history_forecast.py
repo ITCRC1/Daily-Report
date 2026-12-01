@@ -91,6 +91,49 @@ def _total(filas: list[dict], tramos: Iterable[Tramo]) -> dict:
     }
 
 
+def cierre_del_mes(totales_mes: dict, totales_forecast: dict, *,
+                   sop_pct: float, forecast_mes: float, budget_mes: float) -> dict:
+    """Dónde cierra el mes con lo que hay reservado, contra el Forecast y el Budget.
+
+    Owner, 2026-12-01: *«on the books menos forecast y on the books menos
+    budget, para ver qué tan bajo estoy»*.
+
+    ## La venta en propiedad
+
+    Una habitación vendida arrastra consumo: desayunos, tours, spa. Ese consumo
+    todavía no está reservado, así que no aparece en el `history_forecast` de
+    Opera -- pero va a entrar. Se estima como un porcentaje del **room revenue
+    del bloque Forecast** (sólo de lo que falta: lo ya cerrado trae su consumo
+    real adentro) y se suma al total del mes.
+
+    ⚠️ El porcentaje es `ontb_sales_on_property_pct`, **el mismo que ya usa
+    Tab 8**, no un número nuevo. Tab 8 calcula
+    `net_gap = (OTB − Budget) + sales_on_property`, que es exactamente
+    `(OTB + sales_on_property) − Budget`: la misma cuenta que pidió el owner.
+    Con un segundo parámetro, las dos pantallas dirían números distintos para
+    la misma idea y nadie sabría cuál creer.
+
+    ## Los signos
+
+    Las dos comparaciones van en el MISMO sentido -- **on the books menos la
+    referencia** -- para que el signo signifique siempre lo mismo: negativo =
+    estoy por debajo, positivo = la superé. En la hoja de la que salió esto
+    cada línea restaba para un lado distinto, y estar por ENCIMA del
+    presupuesto salía en negativo.
+    """
+    sop = round(totales_forecast["rooms_revenue"] * sop_pct, 2)
+    on_the_books = round(totales_mes["revenue"] + sop, 2)
+    return {
+        "sop_pct": sop_pct,
+        "sales_on_property": sop,
+        "on_the_books": on_the_books,
+        "forecast_mes": round(forecast_mes, 2),
+        "budget_mes": round(budget_mes, 2),
+        "vs_forecast": round(on_the_books - forecast_mes, 2),
+        "vs_budget": round(on_the_books - budget_mes, 2),
+    }
+
+
 def armar_hoja(dias: list[date_cls], corte: date_cls, history: dict, forecast: dict,
                tramos: Iterable[Tramo]) -> dict:
     """Arma las filas del mes y las tres líneas de totales.

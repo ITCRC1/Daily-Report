@@ -14,6 +14,7 @@ from datetime import date
 
 import pytest
 
+import app.engine.history_forecast as hf
 from app.engine.history_forecast import FORECAST, HISTORY, armar_hoja
 
 # Los dos tramos reales de CWL (ver engine/inventory.py).
@@ -309,3 +310,45 @@ def test_un_dia_cargado_en_cero_no_se_marca_como_sin_cargar():
     assert len(cargados) == 4, "los cuatro dias estan ingestados, cero o no"
     assert all(f["revenue"] == 0.0 for f in cargados if f["day"] != 1)
     assert h["totals"]["history"]["revenue"] == pytest.approx(3.52, abs=0.01)
+
+
+# --- El cierre del mes -----------------------------------------------------
+#
+# Owner, 2026-12-01: *«on the books menos forecast y on the books menos budget,
+# para ver qué tan bajo estoy»*.
+
+def test_las_dos_restas_van_en_el_mismo_sentido():
+    """⚠️ El defecto de la hoja de la que salió esto.
+
+    Ahí una línea restaba `confirmado − forecast` y la otra `budget −
+    confirmado`: con esos signos, estar POR ENCIMA del presupuesto salía en
+    negativo y se leía como malo. Las dos van `on the books − referencia`, así
+    que el signo significa siempre lo mismo.
+    """
+    c = hf.cierre_del_mes({"revenue": 1000.0}, {"rooms_revenue": 0.0},
+                          sop_pct=0.0, forecast_mes=800.0, budget_mes=1200.0)
+    assert c["vs_forecast"] == 200.0, "por encima del forecast: positivo"
+    assert c["vs_budget"] == -200.0, "por debajo del budget: negativo"
+
+
+def test_la_venta_en_propiedad_sale_del_room_revenue_del_FORECAST():
+    """Sólo de lo que falta. Lo ya cerrado trae su consumo real adentro, así
+    que estimárselo encima lo contaría dos veces."""
+    c = hf.cierre_del_mes({"revenue": 100000.0}, {"rooms_revenue": 50000.0},
+                          sop_pct=0.126, forecast_mes=0.0, budget_mes=0.0)
+    assert c["sales_on_property"] == 6300.0
+    assert c["on_the_books"] == 106300.0
+
+
+def test_cuadra_con_el_NET_GAP_de_tab_8():
+    """Tab 8 calcula `net_gap = (OTB − Budget) + sales_on_property`.
+
+    Es exactamente `(OTB + sales_on_property) − Budget`, o sea `vs_budget`. Si
+    alguna vez dejan de coincidir, el owner tiene dos numeros para la misma
+    idea y ninguno le dice cual creer.
+    """
+    otb, sop_pct, rr_fcst, budget = 435966.57, 0.126, 295408.65, 752423.62
+    c = hf.cierre_del_mes({"revenue": otb}, {"rooms_revenue": rr_fcst},
+                          sop_pct=sop_pct, forecast_mes=0.0, budget_mes=budget)
+    net_gap_tab8 = round((otb - budget) + round(rr_fcst * sop_pct, 2), 2)
+    assert c["vs_budget"] == net_gap_tab8
