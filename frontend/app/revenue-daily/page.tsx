@@ -553,10 +553,6 @@ function HistoryForecast({ day }: { day: string }) {
       <div className="mb-2 print-section-title text-center text-lg font-bold uppercase tracking-wide text-ink/85">
         History and Forecast — rest of the month · {data.month_label}
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <HfHalf rows={data.rows.slice(0, mitad)} />
-        <HfHalf rows={data.rows.slice(mitad)} />
-      </div>
       {/* Se IMPRIME, igual que el otro aviso. Un corte posterior que no trae
           estos días significa que el archivo del último día no servía --
           exportado con el rango de otro año, casi siempre. La hoja usa el
@@ -582,7 +578,7 @@ function HistoryForecast({ day }: { day: string }) {
           {data.month_label} in Tab 1.
         </div>
       )}
-      <table className="mt-3 w-full rounded-lg border border-ink/10 text-xs">
+      <table className="mt-2 w-full rounded-lg border border-ink/10 text-xs">
         <colgroup>
           <col style={{ width: "28%" }} />
           {[0, 1, 2, 3, 4].map((i) => <col key={i} style={{ width: "14.4%" }} />)}
@@ -605,6 +601,19 @@ function HistoryForecast({ day }: { day: string }) {
           <HfTotalRow t={data.totals.month} label={`TOTAL ${data.month_label.toUpperCase()}`} />
         </tbody>
       </table>
+      {/* El detalle va DEBAJO del resumen. Owner, 2026-12-01: *«necesito que
+          el dueño vea primero el summary y después la tabla de History and
+          Forecast»*. Quien abre el reporte quiere el total del mes y el corte
+          entre lo cerrado y lo que falta; los treinta días son el respaldo de
+          esa conclusión, no el camino hacia ella.
+
+          Los dos avisos van ARRIBA del resumen por el mismo motivo: explican
+          por qué un total puede salir corto, y debajo del detalle no los lee
+          nadie. */}
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <HfHalf rows={data.rows.slice(0, mitad)} />
+        <HfHalf rows={data.rows.slice(mitad)} />
+      </div>
       <p className="mt-1 text-[11px] text-ink/60">
         HISTORY: all from the Daily — Total Revenue from the grand total, ADR Rooms Only
         from Room Statistics, Occ and PAX from the day&apos;s KPIs. FORECAST: Opera&apos;s
