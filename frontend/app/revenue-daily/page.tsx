@@ -528,14 +528,26 @@ function HfHalf({ rows }: { rows: HfRow[] }) {
  *  ⚠️ Color Y marca de tinta juntos: Chrome imprime sin gráficos de fondo por
  *  defecto, y un número que sólo se distingue por su lavado sale igual que
  *  los demás en el PDF que se manda. */
-function HfCierreRow({ label, v, fuerte, signo, sutil }: {
+/** Negativo ENTRE PARENTESIS, como lo escribe la contabilidad.
+ *
+ *  `$-93,568.63` se lee como un error de tipeo: el guion queda pegado al
+ *  simbolo y a primera vista no se distingue de un `$93,568.63` mal copiado.
+ *  En una varianza, ademas, el signo es la mitad del mensaje, asi que la
+ *  favorable lleva `+` explicito. */
+function contable(v: number, conSigno?: boolean): string {
+  if (v < 0) return `($${money(Math.abs(v))})`;
+  return conSigno ? `+$${money(v)}` : `$${money(v)}`;
+}
+
+function HfCierreRow({ label, v, fuerte, signo, sutil, sangria }: {
   label: string; v: number; fuerte?: boolean; signo?: boolean; sutil?: boolean;
+  sangria?: boolean;
 }) {
   const bajo = signo && v < 0;
   return (
     <tr>
       <td style={{
-        padding: "4px 10px", fontSize: 11.5,
+        padding: "4px 10px", paddingLeft: sangria ? 26 : 10, fontSize: 11.5,
         fontWeight: fuerte || signo ? 700 : 400,
         color: sutil ? "var(--text-secondary)" : undefined,
         borderTop: fuerte || signo ? "2px solid #0b0f0d" : "1px solid #dfe4e0",
@@ -549,7 +561,7 @@ function HfCierreRow({ label, v, fuerte, signo, sutil }: {
                : signo ? "#2a7c5a" : undefined,
         borderTop: fuerte || signo ? "2px solid #0b0f0d" : "1px solid #dfe4e0",
         background: fuerte ? "#dcebe3" : signo ? "#f4f6f4" : undefined,
-      }}>${money(v)}</td>
+      }}>{contable(v, signo)}</td>
     </tr>
   );
 }
@@ -589,6 +601,12 @@ function HistoryForecast({ day }: { day: string }) {
   if (!data) return null;
 
   const mitad = Math.ceil(data.rows.length / 2);
+  // ⚠️ "Cerrado" y "cargado" no son lo mismo. Un dia del History que todavia
+  // no se subio aporta CERO al total, y el rotulo "1 closed day" lo presenta
+  // como un dia cerrado y completo: el mes sale corto y la linea que deberia
+  // avisarlo dice lo contrario.
+  const sinCargar = data.rows.filter(
+    (r) => r.block === "History" && !r.loaded).length;
   return (
     <div className="print-page-break">
       <div className="mb-2 print-section-title text-center text-lg font-bold uppercase tracking-wide text-ink/85">
@@ -636,7 +654,8 @@ function HistoryForecast({ day }: { day: string }) {
         </thead>
         <tbody>
           <HfTotalRow t={data.totals.history}
-            label={`History — ${data.totals.history.days} closed day${data.totals.history.days === 1 ? "" : "s"}`} />
+            label={`History — ${data.totals.history.days} closed day${data.totals.history.days === 1 ? "" : "s"}`
+                   + (sinCargar ? ` (${sinCargar} not loaded yet)` : "")} />
           <HfTotalRow t={data.totals.forecast}
             label={`Forecast — ${data.totals.forecast.days} remaining day${data.totals.forecast.days === 1 ? "" : "s"}`} />
           <HfTotalRow t={data.totals.month} label={`TOTAL ${data.month_label.toUpperCase()}`} />
@@ -649,15 +668,21 @@ function HistoryForecast({ day }: { day: string }) {
           referencia -- para que el signo signifique siempre lo mismo. */}
       <table className="hf-cierre mx-auto mt-3 w-[70%] text-xs">
         <tbody>
+          {/* Las dos REFERENCIAS primero, despues el armado del resultado, y
+              recien al final las comparaciones. El ojo compara mejor cuando
+              sabe contra que antes de ver el numero. */}
+          <HfCierreRow label="Total forecast for the month" v={data.cierre.forecast_mes} />
+          <HfCierreRow label="Total budget for the month" v={data.cierre.budget_mes} />
+          {/* La BASE del porcentaje, dicha: sin ella hay que deducirla para
+              comprobar el renglon, y un numero que no se puede comprobar se
+              cree o no se cree, pero no se verifica. */}
           <HfCierreRow
-            label={`On property sales — ${(data.cierre.sop_pct * 100).toFixed(1)}% of room revenue forecast`}
+            label={`On property sales \u2014 ${(data.cierre.sop_pct * 100).toFixed(1)}% of $${money(data.totals.forecast.rooms_revenue)} room revenue forecast`}
             v={data.cierre.sales_on_property} sutil />
           <HfCierreRow label="Total on the books for the month"
                        v={data.cierre.on_the_books} fuerte />
-          <HfCierreRow label="Total forecast for the month" v={data.cierre.forecast_mes} />
-          <HfCierreRow label="On the books vs forecast" v={data.cierre.vs_forecast} signo />
-          <HfCierreRow label="Total budget for the month" v={data.cierre.budget_mes} />
-          <HfCierreRow label="On the books vs budget" v={data.cierre.vs_budget} signo />
+          <HfCierreRow label="On the books vs forecast" v={data.cierre.vs_forecast} signo sangria />
+          <HfCierreRow label="On the books vs budget" v={data.cierre.vs_budget} signo sangria />
         </tbody>
       </table>
 
