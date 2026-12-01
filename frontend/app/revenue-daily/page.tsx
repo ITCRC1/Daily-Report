@@ -733,7 +733,7 @@ function HistoryForecast({ day }: { day: string }) {
         </tbody>
       </table>
 
-      <div className="mt-4 mb-2 print-section-title text-center text-xl font-bold uppercase tracking-wide text-ink/85">
+      <div className="hf-titulo-detalle mt-4 mb-2 print-section-title text-center text-xl font-bold uppercase tracking-wide text-ink/85">
         Confirmed Reservations by Day · {data.month_label}
       </div>
 

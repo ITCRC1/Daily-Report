@@ -490,6 +490,22 @@ table, .tabular, input[inputmode="decimal"] {
      se lo lleva a todo el ancho, y seis renglones de dos columnas estirados de
      margen a margen dejan el rótulo y su cifra tan lejos que hay que seguir la
      línea con el dedo. */
+  /* ⚠️ Los tres subtotales de la tabla diaria costaron 30px y partieron la
+     hoja 3 en una cuarta con SOLO el pie de pagina -- 4% de una hoja, el
+     orfanato mas feo que hay. Se recuperan de donde sobran: el bloque de
+     cierre tiene seis renglones con 4px arriba y abajo, y el titulo del
+     detalle traia 16px de aire por encima.
+
+     Medido imprimiendo de verdad: con esto la hoja 3 vuelve a entrar. */
+  #tab3-export table.hf-cierre td {
+    padding-top: 1.5px !important;
+    padding-bottom: 1.5px !important;
+  }
+  #tab3-export .hf-titulo-detalle {
+    margin-top: 4px !important;
+    margin-bottom: 2px !important;
+  }
+
   #tab3-export table.hf-cierre {
     width: 62% !important;
     margin-left: auto !important;
