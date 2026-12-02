@@ -483,10 +483,14 @@ const HF_W = ["23%", "13%", "13%", "20%", "21%", "10%"];
 function HfSubtotal({ label, t, grande }: {
   label: string; t: HfTotal; grande?: boolean;
 }) {
+  // Owner, 2026-12-02: «solo pon color a esas lineas». El filete se queda
+  // como estaba -- 2px arriba, nada mas -- y lo que distingue al subtotal es
+  // el relleno. El verde del GRAND TOTAL es el de la banda un tono mas
+  // cerrado: es el renglon donde el ojo tiene que aterrizar.
   const st: React.CSSProperties = {
     padding: "4px 10px", fontSize: 11.5, fontWeight: 700,
     borderTop: "2px solid #0b0f0d",
-    background: grande ? "#dcebe3" : "#eef2ef",
+    background: grande ? "#b9d4c6" : "#dcebe3",
   };
   const stN: React.CSSProperties = {
     ...st, textAlign: "right", fontFamily: "var(--font-mono)", whiteSpace: "nowrap",
@@ -678,8 +682,8 @@ function HistoryForecast({ day }: { day: string }) {
       // Es el UNICO renglon del bloque que no sale del Daily: el room revenue
       // de los dias que faltan viene del history_forecast de Opera, y quien lee
       // el reporte afuera no tiene como saberlo. Owner 2026-12-02, y con esa
-      // palabra en castellano aunque la hoja este en ingles.
-      + " · Fuente Opera Cloud"
+      // palabra en ingles, como todo el resto de la hoja.
+      + " · Source Opera Cloud"
     : "";
   return (
     <div className="print-page-break">
@@ -740,7 +744,7 @@ function HistoryForecast({ day }: { day: string }) {
 
           Las dos restas van en el MISMO sentido -- on the books menos la
           referencia -- para que el signo signifique siempre lo mismo. */}
-      <table className="hf-cierre mx-auto mt-3 w-[70%] text-xs">
+      <table className="hf-cierre mx-auto mt-2 w-[70%] text-xs">
         <tbody>
           {/* Las dos REFERENCIAS primero, despues el armado del resultado, y
               recien al final las comparaciones. El ojo compara mejor cuando
@@ -774,7 +778,7 @@ function HistoryForecast({ day }: { day: string }) {
           Los dos avisos van ARRIBA del resumen por el mismo motivo: explican
           por qué un total puede salir corto, y debajo del detalle no los lee
           nadie. */}
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className="mt-2 grid grid-cols-2 gap-3">
         <HfHalf rows={data.rows.slice(0, mitad)} desde={0} totals={data.totals}
                 finHistory={finHistory} finForecast={finForecast} mesLabel={data.month_label} />
         <HfHalf rows={data.rows.slice(mitad)} desde={mitad} totals={data.totals}
