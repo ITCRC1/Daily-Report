@@ -496,8 +496,12 @@ function HfSubtotal({ label, t, grande }: {
       <td style={st}>{label}</td>
       <td style={stN}>{num(t.occ)}</td>
       <td style={stN}>{(t.occ_pct * 100).toFixed(1)}%</td>
-      <td style={stN}>${money(t.revenue)}</td>
-      <td style={stN}>${money(t.adr)}</td>
+      <td style={{ ...stN, color: t.revenue < 0 ? ROJO : undefined }}>
+        {contable(t.revenue)}
+      </td>
+      <td style={{ ...stN, color: t.adr < 0 ? ROJO : undefined }}>
+        {contable(t.adr)}
+      </td>
       <td style={stN}>{num(t.pax)}</td>
     </tr>
   );
@@ -529,8 +533,12 @@ function HfHalf({ rows, desde, totals, finHistory, finForecast, mesLabel }: {
         </td>
         <td className={tdN}>{num(r.occ)}</td>
         <td className={tdN}>{(r.occ_pct * 100).toFixed(1)}%</td>
-        <td className={tdN}>${money(r.revenue)}</td>
-        <td className={tdN}>${money(r.adr)}</td>
+        {/* Un revenue o una tarifa en NEGATIVO es un ajuste o una reversa del
+            dia -- existe y hay que verlo. Mismo tratamiento que las dos
+            varianzas del cierre: rojo y entre parentesis, que es como lo
+            escribe la contabilidad. */}
+        <td className={`${tdN} ${rojoSiNeg(r.revenue)}`}>{contable(r.revenue)}</td>
+        <td className={`${tdN} ${rojoSiNeg(r.adr)}`}>{contable(r.adr)}</td>
         <td className={tdN}>{num(r.pax)}</td>
       </tr>
     );
@@ -577,6 +585,11 @@ function HfHalf({ rows, desde, totals, finHistory, finForecast, mesLabel }: {
  *  simbolo y a primera vista no se distingue de un `$93,568.63` mal copiado.
  *  En una varianza, ademas, el signo es la mitad del mensaje, asi que la
  *  favorable lleva `+` explicito. */
+/** El rojo del reporte (ver la paleta de impresion en globals.css). */
+const ROJO = "#cd3045";
+/** La clase, para donde se pinta con Tailwind. */
+const rojoSiNeg = (v: number) => (v < 0 ? "!text-[#cd3045]" : "");
+
 function contable(v: number, conSigno?: boolean): string {
   if (v < 0) return `($${money(Math.abs(v))})`;
   return conSigno ? `+$${money(v)}` : `$${money(v)}`;
@@ -662,6 +675,11 @@ function HistoryForecast({ day }: { day: string }) {
   const rangoFcst = diasFcst.length
     ? `${diasFcst[0].day}\u2013${diasFcst[diasFcst.length - 1].day} `
       + new Date(diasFcst[0].date + "T12:00:00").toLocaleString("en-US", { month: "short" })
+      // Es el UNICO renglon del bloque que no sale del Daily: el room revenue
+      // de los dias que faltan viene del history_forecast de Opera, y quien lee
+      // el reporte afuera no tiene como saberlo. Owner 2026-12-02, y con esa
+      // palabra en castellano aunque la hoja este en ingles.
+      + " · Fuente Opera Cloud"
     : "";
   return (
     <div className="print-page-break">
