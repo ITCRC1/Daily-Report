@@ -406,6 +406,19 @@ table, .tabular, input[inputmode="decimal"] {
   /* ...salvo en la fila de total, que manda sobre la columna. */
   #tab3-export tbody tr[class*="font-bold"] td:first-child { background: #eef2ef !important; }
 
+  /* Los subtotales de la tabla diaria y el GRAND TOTAL del mes. Van DESPUES
+     de la cebra y de la fila de TOTAL generica, y repiten `:first-child`
+     porque esa columna tiene su propio lavado. El estilo en linea del
+     componente no alcanza: estas tres reglas llevan `!important`. */
+  #tab3-export tbody tr.hf-subtotal td,
+  #tab3-export tbody tr.hf-subtotal td:first-child {
+    background: #dcebe3 !important;
+  }
+  #tab3-export tbody tr.hf-grandtotal td,
+  #tab3-export tbody tr.hf-grandtotal td:first-child {
+    background: #b9d4c6 !important;
+  }
+
   /* Tarjetas de KPI. La barra del costado separa una tarjeta de la otra, o
      sea que es ESTRUCTURA: va con el trazo de estructura, igual que la
      division entre bloques de columnas de la tabla. Antes era verde y de 3px

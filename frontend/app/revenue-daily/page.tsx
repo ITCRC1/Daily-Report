@@ -495,8 +495,13 @@ function HfSubtotal({ label, t, grande }: {
   const stN: React.CSSProperties = {
     ...st, textAlign: "right", fontFamily: "var(--font-mono)", whiteSpace: "nowrap",
   };
+  // ⚠️ La clase NO es decorativa: en impresion hay tres reglas con
+  // `!important` sobre `tbody td` (la cebra, la fila de TOTAL generica y el
+  // rotulo de la primera columna) y `!important` le gana al estilo en linea.
+  // Sin un gancho propio el relleno se ve en pantalla y DESAPARECE en papel,
+  // que es justo donde el owner lo pidio. Lo repone globals.css.
   return (
-    <tr>
+    <tr className={grande ? "hf-grandtotal" : "hf-subtotal"}>
       <td style={st}>{label}</td>
       <td style={stN}>{num(t.occ)}</td>
       <td style={stN}>{(t.occ_pct * 100).toFixed(1)}%</td>
