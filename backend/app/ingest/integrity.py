@@ -22,15 +22,37 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 TCODE_RE = re.compile(r"TCode(?:\s+CXC)?:\s*(\d+)")
+# Formato nuevo (visto el 2026-12-09): el TCode se mudó de 'Referencia' —que
+# ahora trae la fecha— a 'Detalle', y en tres formas distintas:
+#   "2164 - Rest Terra Kit  Diner Wine"         -> un codigo
+#   "1000 FVR2 - TA - RETAIL-TRANSIENT-DELUXE"  -> un codigo + codigo de tarifa
+#   "Opera 3400, 3402, 3403, 3407, 3411, 3670"  -> VARIOS en un solo monto
+DET_UNO_RE = re.compile(r"^\s*(\d{4})\b")
+DET_VARIOS_RE = re.compile(r"^\s*Opera\s+([\d,\s]+?)\s*$", re.IGNORECASE)
+_CUATRO = re.compile(r"\d{4}")
 # Columnas que identifican al mayor. Si están las dos, es la hoja correcta.
-HEADER_HINTS = ("Cuenta", "Referencia")
+HEADER_HINTS = ("cuenta", "referencia")
 HEADER_SCAN = 25  # cuántas filas mirar buscando el encabezado
+
+_ACENTOS = str.maketrans("áéíóúüÁÉÍÓÚÜ", "aeiouuAEIOUU")
+
+
+def norm(s) -> str:
+    """Nombre de columna comparable: sin acentos, sin may/min, sin bordes.
+
+    ⚠️ El emisor pasó el encabezado de 'Cuenta' a 'CUENTA' (2026-12-09) y la
+    ingesta dejó de reconocer el archivo: `find_sheet` devolvía None y el .xlsx
+    ni siquiera se clasificaba como Integrity — el día entero no se podía subir.
+    Comparar el texto crudo ya falló tres veces: con el nombre de la hoja, con
+    la fila del encabezado y ahora con las mayúsculas. Lo estable son las
+    PALABRAS, no cómo vengan escritas."""
+    return str(s or "").strip().translate(_ACENTOS).lower()
 
 
 def _header_index(rows: list[list]) -> int | None:
     """Fila del encabezado, ubicada por sus nombres de columna."""
     for i, r in enumerate(rows[:HEADER_SCAN]):
-        vals = {str(c).strip() for c in r if c is not None}
+        vals = {norm(c) for c in r if c is not None}
         if all(h in vals for h in HEADER_HINTS):
             return i
     return None
@@ -52,11 +74,30 @@ def find_sheet(wb) -> str | None:
     return None
 
 
-def _tcode(ref) -> str | None:
-    if ref is None:
-        return None
-    m = TCODE_RE.search(str(ref))
-    return m.group(1) if m else None
+def _tcodes(ref, detalle) -> list[str]:
+    """Los TCodes de Opera que explica esta línea del mayor, en orden.
+
+    Vacía si la línea no liga a ninguno (la contrapartida: 'Cuenta puente',
+    'Anticipos aplicados'). Con MÁS DE UNO, el monto de la línea cubre a todos
+    juntos y NO se puede repartir — ver `tcode` en parse_integrity_lines()."""
+    if ref is not None:
+        m = TCODE_RE.search(str(ref))      # formato viejo: "TCode: 1000"
+        if m:
+            return [m.group(1)]
+    det = str(detalle or "")
+    m = DET_VARIOS_RE.match(det)           # "Opera 3400, 3402, 3403"
+    if m:
+        return _CUATRO.findall(m.group(1))
+    m = DET_UNO_RE.match(det)              # "2164 - ..." / "1000 FVR - ..."
+    if m:
+        return [m.group(1)]
+    return []
+
+
+def _tcode(ref, detalle=None) -> str | None:
+    """Compatibilidad: el único TCode de la línea, o None si no hay o hay varios."""
+    tc = _tcodes(ref, detalle)
+    return tc[0] if len(tc) == 1 else None
 
 
 def _num(v) -> float:
@@ -80,11 +121,15 @@ def parse_integrity_lines(path: str | Path, sheet: str | None = None) -> list[di
     hdr = _header_index(rows)
     if hdr is None or len(rows) <= hdr:
         return []
-    header = [str(c).strip() if c is not None else "" for c in rows[hdr]]
+    # El mapa de columnas va NORMALIZADO: el emisor escribe 'Cuenta' o
+    # 'CUENTA', 'Débitos Dol' o 'DÉBITOS DOL', según el día. Si se compara
+    # crudo, cada lookup devuelve None y el archivo entra con todo en cero —
+    # un fallo mudo: carga bien, cuadra en cero, y nadie se entera.
+    header = [norm(c) for c in rows[hdr]]
     col = {n: i for i, n in enumerate(header)}
 
     def cell(r, name):
-        i = col.get(name)
+        i = col.get(norm(name))
         return r[i] if i is not None and i < len(r) else None
 
     out = []
@@ -109,7 +154,12 @@ def parse_integrity_lines(path: str | Path, sheet: str | None = None) -> list[di
             "cred_col": _num(cell(r, "Créditos Col")),
             "deb_usd": _num(cell(r, "Débitos Dol")),
             "cred_usd": _num(cell(r, "Créditos Dol")),
-            "tcode": _tcode(cell(r, "Referencia")),
+            # `tcode` queda en None cuando la línea trae VARIOS códigos: el
+            # monto es uno solo para todos y repartirlo sería inventar el dato
+            # que la auditoría existe para encontrar. La lista completa va en
+            # `tcodes`, y el texto original queda en `detalle`.
+            "tcode": _tcode(cell(r, "Referencia"), cell(r, "Detalle")),
+            "tcodes": _tcodes(cell(r, "Referencia"), cell(r, "Detalle")),
         })
     return out
 

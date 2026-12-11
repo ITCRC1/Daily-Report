@@ -124,7 +124,13 @@ def _classify(inputs_dir: Path) -> dict:
     # filesystem (los 2 bugs de orden ya vistos).
     single = [f for f in xmls if not _is_forecast(f.name) and not _is_roomtype_stat(f.name)]
 
-    integrity_file = None
+    # ⚠️ El Integrity son VARIOS archivos, uno por asiento contable. Desde el
+    # 2026-12-09 el emisor parte el día en dos (p.ej. 2327 "Ingresos" y 2328
+    # "Formas de pago") y puede partirlo en más. Antes se guardaba UNO solo y
+    # el resto se descartaba en silencio: el día entraba a medias, cuadrado y
+    # sin una sola alerta. Se toman TODOS los que tengan el encabezado del
+    # mayor.
+    integrity_files: list = []
     pos_file = None
     for f in xlsx:
         try:
@@ -135,17 +141,18 @@ def _classify(inputs_dir: Path) -> dict:
             # el emisor lo renombró de 'Datos' a 'Asiento' sin aviso.
             if pos_file is None and POS_SHEETS & sheets:
                 pos_file = f
-            elif integrity_file is None and integ.find_sheet(wb) is not None:
-                integrity_file = f
+            elif integ.find_sheet(wb) is not None:
+                integrity_files.append(f)
             wb.close()
         except Exception:
             continue
+    integrity_files.sort(key=lambda p: Path(p).name)
 
     return {
         "revenue": opera.find_file(single, r"REVENUE.*\.xml"),
         "statistics": opera.find_file(single, r"STATISTICS.*\.xml"),
         "history_forecast": [str(f) for f in forecast_files],
-        "integrity": str(integrity_file) if integrity_file else None,
+        "integrity": [str(f) for f in integrity_files],
         "bills": opera.find_file(single, r"BILLS.*\.xml"),
         "customer": opera.find_file(single, r"CUSTOMER.*\.xml"),
         "room_stats": str(room_stat_file) if room_stat_file else None,
@@ -230,11 +237,17 @@ async def ingest_day(
                 "Integrity: no se encontró el archivo. Se busca un .xlsx con una hoja "
                 "cuyo encabezado traiga las columnas 'Cuenta' y 'Referencia'."
             )
-        elif not integ.parse_integrity_lines(cls["integrity"]):
-            problems.append(
-                f"Integrity: el archivo '{Path(cls['integrity']).name}' se leyó "
-                "pero trae 0 líneas."
-            )
+        else:
+            # Cada asiento tiene que traer líneas. Uno vacío entre varios buenos
+            # haría entrar el día incompleto sin que nada lo diga.
+            vacios = [Path(f).name for f in cls["integrity"]
+                      if not integ.parse_integrity_lines(f)]
+            if vacios:
+                problems.append(
+                    "Integrity: " + ", ".join(f"'{n}'" for n in vacios)
+                    + (" se leyó pero trae 0 líneas." if len(vacios) == 1
+                       else " se leyeron pero traen 0 líneas.")
+                )
     if problems:
         raise ValueError(
             "Ingesta abortada — una o más fuentes obligatorias vinieron en cero. "
@@ -289,15 +302,24 @@ async def ingest_day(
         await _set_status(session, pid, business_date, "opera", "Listo")
 
     # --- Integrity -> stg_integrity_line (grano línea) ---
+    # Un día = N asientos contables = N archivos. `source_file` guarda de cuál
+    # vino cada línea, que es lo único que permite rastrear después cuál
+    # asiento faltó.
     if cls["integrity"]:
-        lines = integ.parse_integrity_lines(cls["integrity"])
-        src = Path(cls["integrity"]).name
-        for ln in lines:
-            session.add(IntegrityLine(
-                property_id=pid, business_date=business_date, source_file=src,
-                ingest_batch_id=batch.id, **ln,
-            ))
-        counts["integrity_lines"] = len(lines)
+        total = 0
+        for f in cls["integrity"]:
+            src = Path(f).name
+            for ln in integ.parse_integrity_lines(f):
+                ln = dict(ln)
+                # `tcodes` es informativo del parser; la tabla guarda `tcode`
+                # (None si la línea trae varios) y el texto entero en `detalle`.
+                ln.pop("tcodes", None)
+                session.add(IntegrityLine(
+                    property_id=pid, business_date=business_date, source_file=src,
+                    ingest_batch_id=batch.id, **ln,
+                ))
+                total += 1
+        counts["integrity_lines"] = total
         await _set_status(session, pid, business_date, "integrity", "Listo")
 
     # --- Opera STATISTICS -> fact_occupancy_stat (2.4: ocupación por market/clase/tipo) ---
