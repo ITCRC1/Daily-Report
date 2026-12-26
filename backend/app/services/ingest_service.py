@@ -404,6 +404,7 @@ async def ingest_day(
                 total_revenue=mv["total_revenue"], rooms_only_revenue=mv["rooms_only_revenue"],
                 rooms_only_history=mv["rooms_only_history"], rooms_only_forecast=mv["rooms_only_forecast"],
                 rooms_occ=mv["rooms_occ"], guests=mv["guests"], rooms_avail=mv["rooms_avail"],
+                comp_rooms=mv["comp_rooms"], house_use_rooms=mv["house_use_rooms"],
             ))
         counts["otb_monthly"] = len(monthly)
 

@@ -24,6 +24,10 @@ const PRINT_TABS = ALL_SUBTABS.filter((s) => s.id !== "8.7" && s.id !== "8.5.1")
 type Metrics = {
   total_revenue: number; rooms_only: number; rooms_avail: number;
   rooms_occ: number; guests: number; adr_total: number; adr_only: number; occ: number;
+  /** Solo OTB/Diff: noches y ocupación PAGADAS (sin cortesías ni uso de casa).
+   *  null = corte cargado antes de guardar cortesías/uso de casa. */
+  comp_rooms?: number | null; house_use_rooms?: number | null; comp_house_rooms?: number | null;
+  rooms_occ_paid?: number | null; occ_paid?: number | null;
 };
 type MonthData = {
   month: number; budget: Metrics; otb: Metrics; diff: Metrics;
@@ -92,6 +96,14 @@ function QuarterBar({ collapsed, toggle }: { collapsed: number[]; toggle: (q: nu
 }
 
 const qsum = (ms: MonthData[], get: (d: MonthData) => number) => ms.reduce((s, x) => s + get(x), 0);
+/** Como qsum, pero si algún mes no tiene el dato (null) el total tampoco: "—". */
+const qsumN = (ms: MonthData[], get: (d: MonthData) => number | null | undefined): number | null =>
+  ms.some((x) => get(x) == null) ? null : ms.reduce((s, x) => s + (get(x) as number), 0);
+/** Ocupación PAGADA del trimestre: noches sin cortesías ni uso de casa / disponibles. */
+const qOccPaid = (ms: MonthData[]) => {
+  const o = qsumN(ms, (d) => d.otb.rooms_occ_paid), a = qsum(ms, (d) => d.otb.rooms_avail);
+  return o == null ? null : a ? o / a : 0;
+};
 const qAdr = (ms: MonthData[], side: "budget" | "otb", kind: "total" | "only") => {
   const rev = qsum(ms, (d) => (kind === "total" ? d[side].total_revenue : d[side].rooms_only));
   const occ = qsum(ms, (d) => d[side].rooms_occ);
@@ -193,7 +205,7 @@ export default function OnTheBooksPage() {
             <> · OTB cut <b className="text-ink/75">{data.snapshot_date}</b></>
           )}. Replaces the manual Excel + PDF report.
           <br />
-          <span className="text-amber-700/80">Nota: ADR/Occupancy del OTB son <b>gross of comps</b> — el forecast de Opera (history_forecast) no trae market_code para netear cortesías/in-house. No comparar 1:1 con el ADR neto de Tabs 6.6 / 7.3.</span>
+          <span className="text-amber-700/80">Note: OTB Rooms Occupied and Occupancy % are shown two ways — <b>incl. comp &amp; house use</b> (all occupied nights, as Opera counts them) and <b>paid</b> (without complimentary and house use nights). OTB ADR is <b>gross of comps</b>: do not compare 1:1 with the net ADR of Tabs 6.6 / 7.3. Cuts uploaded before 26-Dec-2026 show "—" in the paid rows until the history_forecast is re-uploaded.</span>
         </p>
       </div>
 
@@ -286,25 +298,31 @@ function ONTBReport({ data }: { data: Report }) {
   const move = data.otb_move_total;        // this week vs last week (OTB)
   const hasWoW = move != null && data.compare_snapshot_date != null;
 
+  // `get` puede devolver null (dato que el corte no trae): se muestra "—".
   const Row = (
     label: string,
-    get: (d: MonthData) => number,
+    get: (d: MonthData) => number | null | undefined,
     fmt: (v: number) => string,
-    opts?: { total?: boolean; indent?: boolean; money?: boolean; qv?: (ms: MonthData[]) => number },
-  ) => (
-    <tr className="border-t border-ink/8">
-      <td className={`${tdL} sticky left-0 z-10 bg-[#f9f9f7] ${opts?.indent ? "pl-6 text-ink/70" : ""}`}>{label}</td>
-      {cols.map((c, i) => {
-        const v = c.kind === "m" ? get(c.month) : (opts?.qv ? opts.qv(c.months) : qsum(c.months, get));
-        return (
-          <td key={i} className={`px-2 py-1 text-right ${c.kind === "q" ? `${qbg} font-medium` : ""} ${opts?.money ? neg(v) : ""}`}>{fmt(v)}</td>
-        );
-      })}
-      <td className={`px-2 py-1 text-right font-medium border-l border-ink/10 ${opts?.total ? neg(sum(get)) : "text-ink/45"}`}>
-        {opts?.total ? fmt(sum(get)) : "—"}
-      </td>
-    </tr>
-  );
+    opts?: { total?: boolean; indent?: boolean; money?: boolean; qv?: (ms: MonthData[]) => number | null },
+  ) => {
+    const show = (v: number | null | undefined) => (v == null ? "—" : fmt(v));
+    const red = (v: number | null | undefined) => (v == null ? "" : neg(v));
+    const tot = qsumN(all, get);
+    return (
+      <tr className="border-t border-ink/8">
+        <td className={`${tdL} sticky left-0 z-10 bg-[#f9f9f7] ${opts?.indent ? "pl-6 text-ink/70" : ""}`}>{label}</td>
+        {cols.map((c, i) => {
+          const v = c.kind === "m" ? get(c.month) : (opts?.qv ? opts.qv(c.months) : qsumN(c.months, get));
+          return (
+            <td key={i} className={`px-2 py-1 text-right ${c.kind === "q" ? `${qbg} font-medium` : ""} ${opts?.money ? red(v) : ""}`}>{show(v)}</td>
+          );
+        })}
+        <td className={`px-2 py-1 text-right font-medium border-l border-ink/10 ${opts?.total ? red(tot) : "text-ink/45"}`}>
+          {opts?.total ? show(tot) : "—"}
+        </td>
+      </tr>
+    );
+  };
 
   const groupHead = (label: string, cls: string) => (
     <tr className="bg-[#f2f1ec]">
@@ -340,21 +358,26 @@ function ONTBReport({ data }: { data: Report }) {
             {groupHead("On The Books (OTB)", "text-emerald-700")}
             {Row("Total Revenue", (d) => d.otb.total_revenue, (v) => `$${money(v)}`, { total: true, money: true })}
             {Row("Rooms Only", (d) => d.otb.rooms_only, (v) => `$${money(v)}`, { total: true, money: true })}
-            {Row("Rooms Occupied", (d) => d.otb.rooms_occ, (v) => dec(v), { total: true })}
+            {Row("Rooms Occupied (incl. comp & house use)", (d) => d.otb.rooms_occ, (v) => dec(v), { total: true })}
+            {Row("Rooms Occupied (paid)", (d) => d.otb.rooms_occ_paid, (v) => dec(v), { total: true })}
+            {Row("Comp & house use nights", (d) => d.otb.comp_house_rooms, (v) => dec(v), { total: true, indent: true })}
             {Row("Guests", (d) => d.otb.guests, (v) => dec(v), { total: true })}
             {Row("ADR Total", (d) => d.otb.adr_total, (v) => `$${money(v)}`, { money: true, qv: (ms) => qAdr(ms, "otb", "total") })}
             {Row("ADR Only", (d) => d.otb.adr_only, (v) => `$${money(v)}`, { money: true, qv: (ms) => qAdr(ms, "otb", "only") })}
-            {Row("Occupancy %", (d) => d.otb.occ, (v) => pct(v), { qv: (ms) => qOcc(ms, "otb") })}
+            {Row("Occupancy % (incl. comp & house use)", (d) => d.otb.occ, (v) => pct(v), { qv: (ms) => qOcc(ms, "otb") })}
+            {Row("Occupancy % (paid)", (d) => d.otb.occ_paid, (v) => pct(v), { qv: (ms) => qOccPaid(ms) })}
             {Row("Sales on Property", (d) => d.sales_on_property, (v) => `$${money(v)}`, { total: true, indent: true, money: true })}
 
             {groupHead("Diff (OTB − Budget)", "text-amber-700")}
             {Row("Total Revenue", (d) => d.diff.total_revenue, (v) => `$${money(v)}`, { total: true, money: true })}
             {Row("Rooms Only", (d) => d.diff.rooms_only, (v) => `$${money(v)}`, { total: true, money: true })}
-            {Row("Rooms Occupied", (d) => d.diff.rooms_occ, (v) => dec(v), { total: true, money: true })}
+            {Row("Rooms Occupied (incl. comp & house use)", (d) => d.diff.rooms_occ, (v) => dec(v), { total: true, money: true })}
+            {Row("Rooms Occupied (paid)", (d) => d.diff.rooms_occ_paid, (v) => dec(v), { total: true, money: true })}
             {Row("Guests", (d) => d.diff.guests, (v) => dec(v), { total: true, money: true })}
             {Row("ADR Total", (d) => d.diff.adr_total, (v) => `$${money(v)}`, { money: true, qv: (ms) => qAdr(ms, "otb", "total") - qAdr(ms, "budget", "total") })}
             {Row("ADR Only", (d) => d.diff.adr_only, (v) => `$${money(v)}`, { money: true, qv: (ms) => qAdr(ms, "otb", "only") - qAdr(ms, "budget", "only") })}
-            {Row("Occupancy %", (d) => d.diff.occ, (v) => pct(v), { money: true, qv: (ms) => qOcc(ms, "otb") - qOcc(ms, "budget") })}
+            {Row("Occupancy % (incl. comp & house use)", (d) => d.diff.occ, (v) => pct(v), { money: true, qv: (ms) => qOcc(ms, "otb") - qOcc(ms, "budget") })}
+            {Row("Occupancy % (paid)", (d) => d.diff.occ_paid, (v) => pct(v), { money: true, qv: (ms) => { const p = qOccPaid(ms); return p == null ? null : p - qOcc(ms, "budget"); } })}
 
             <tr className="border-t-2 border-ink/15 bg-emerald-900/20 font-bold">
               <td className="sticky left-0 z-10 bg-[#eaf5ef] px-3 py-2 text-left text-emerald-700">NET GAP</td>

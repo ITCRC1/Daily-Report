@@ -191,6 +191,21 @@ async def ontb_report(session: AsyncSession, year: int,
         else:
             ot = orr = oo = og = oa = ofc = 0.0
 
+        # Noches PAGADAS = rooms_occ sin cortesías ni uso de casa. None si el
+        # corte se cargó antes de guardarlas (no se inventa un 0).
+        if o is None:
+            o_comp = o_house = 0.0
+        elif o.comp_rooms is None or o.house_use_rooms is None:
+            o_comp = o_house = None
+        else:
+            o_comp, o_house = float(o.comp_rooms), float(o.house_use_rooms)
+        if o_comp is None:
+            o_comp_house = oo_paid = o_oc_paid = None
+        else:
+            o_comp_house = round(o_comp + o_house, 2)
+            oo_paid = round(oo - o_comp_house, 2)
+            o_oc_paid = _occ(oo_paid, oa)
+
         sop = round(ofc * sop_pct, 2)
         b_adr_t, b_adr_o, b_oc = _adr(bt, bo), _adr(br, bo), _occ(bo, ba)
         o_adr_t, o_adr_o, o_oc = _adr(ot, oo), _adr(orr, oo), _occ(oo, oa)
@@ -207,13 +222,18 @@ async def ontb_report(session: AsyncSession, year: int,
                        "adr_total": b_adr_t, "adr_only": b_adr_o, "occ": b_oc},
             "otb": {"total_revenue": round(ot, 2), "rooms_only": round(orr, 2),
                     "rooms_avail": oa, "rooms_occ": oo, "guests": og,
-                    "adr_total": o_adr_t, "adr_only": o_adr_o, "occ": o_oc},
+                    "adr_total": o_adr_t, "adr_only": o_adr_o, "occ": o_oc,
+                    "comp_rooms": o_comp, "house_use_rooms": o_house,
+                    "comp_house_rooms": o_comp_house,
+                    "rooms_occ_paid": oo_paid, "occ_paid": o_oc_paid},
             "sales_on_property": sop,
             "diff": {"total_revenue": round(ot - bt, 2), "rooms_only": round(orr - br, 2),
                      "rooms_occ": round(oo - bo, 2), "guests": round(og - bg, 2),
                      "adr_total": round(o_adr_t - b_adr_t, 2),
                      "adr_only": round(o_adr_o - b_adr_o, 2),
-                     "occ": round(o_oc - b_oc, 4)},
+                     "occ": round(o_oc - b_oc, 4),
+                     "rooms_occ_paid": round(oo_paid - bo, 2) if oo_paid is not None else None,
+                     "occ_paid": round(o_oc_paid - b_oc, 4) if o_oc_paid is not None else None},
             "net_gap": round((ot - bt) + sop, 2),
             "prev_total_revenue": round(prev_total, 2) if prev_total is not None else None,
             "otb_move": round(ot - prev_total, 2) if prev_total is not None else None,

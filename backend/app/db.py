@@ -51,6 +51,8 @@ async def ensure_forecast_schema() -> None:
 
 # Las cuatro columnas que la hoja History and Forecast le agrega al OTB diario.
 _OTB_DAILY_COLS = ("revenue", "persons", "rooms_revenue", "adr")
+# Cortesías y uso de casa del OTB mensual (Tab 8.1, ocupación pagada).
+_OTB_MONTHLY_COMP_COLS = ("comp_rooms", "house_use_rooms")
 
 
 async def ensure_inventario_schema() -> None:
@@ -97,6 +99,17 @@ async def ensure_inventario_schema() -> None:
                 await conn.execute(text(
                     f"ALTER TABLE fact_otb_daily ADD COLUMN IF NOT EXISTS "
                     f"{col} NUMERIC(15,2) NOT NULL DEFAULT 0"
+                ))
+
+        # 2b) cortesías y uso de casa del OTB mensual (8.1, ocupación con y sin
+        #     ellas). Sin default: NULL = corte cargado antes de guardarlas.
+        existe_m = (await conn.execute(
+            text("SELECT to_regclass('fact_otb_monthly') IS NOT NULL"))).scalar()
+        if existe_m:
+            for col in _OTB_MONTHLY_COMP_COLS:
+                await conn.execute(text(
+                    f"ALTER TABLE fact_otb_monthly ADD COLUMN IF NOT EXISTS "
+                    f"{col} NUMERIC(15,2)"
                 ))
 
         # 3) tramo "desde siempre": el número que YA regía, sacado del

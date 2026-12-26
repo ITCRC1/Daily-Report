@@ -301,7 +301,9 @@ def history_forecast_monthly(files: list[str | Path]) -> dict:
     distingue Full vs Only Rooms por el revenue anual (Full > Only Rooms).
 
     Devuelve {(year, month): {total_revenue, rooms_only_revenue,
-    rooms_only_history, rooms_only_forecast, rooms_occ, guests, rooms_avail}}.
+    rooms_only_history, rooms_only_forecast, rooms_occ, guests, rooms_avail,
+    comp_rooms, house_use_rooms}}. `rooms_occ` incluye cortesías y uso de casa
+    (NO_ROOMS de Opera); las noches pagadas = rooms_occ − comp − house.
     El forecast puede abarcar >1 año, por eso la clave es (year, month) y no
     sólo el mes. Validado al centavo contra el golden 'ON THE BOOKS MASTER FILE'."""
     def _agg(path):
@@ -313,6 +315,8 @@ def history_forecast_monthly(files: list[str | Path]) -> dict:
         rooms: dict = {}
         pax: dict = {}
         avail: dict = {}
+        comp: dict = {}
+        house: dict = {}
         annual = 0.0
         for rt in root.iter("G_REC_TYPE"):
             is_hist = "hist" in (rt.findtext("REC_TYPE_DESC") or "").strip().lower()
@@ -332,9 +336,14 @@ def history_forecast_monthly(files: list[str | Path]) -> dict:
                 rooms[ym] = rooms.get(ym, 0.0) + _f(gd, "NO_ROOMS")
                 pax[ym] = pax.get(ym, 0.0) + _f(gd, "NO_PERSONS")
                 avail[ym] = avail.get(ym, 0.0) + _f(gd, "INVENTORY_ROOMS")
+                # Cortesías y uso de casa: vienen DENTRO de NO_ROOMS. Se guardan
+                # aparte para mostrar la ocupación con y sin ellas (8.1).
+                comp[ym] = comp.get(ym, 0.0) + _f(gd, "COMPLIMENTARY_ROOMS")
+                house[ym] = house.get(ym, 0.0) + _f(gd, "HOUSE_USE_ROOMS")
                 annual += r
         return {"rev": rev, "hist": hist, "fcst": fcst,
-                "rooms": rooms, "pax": pax, "avail": avail, "annual": annual}
+                "rooms": rooms, "pax": pax, "avail": avail,
+                "comp": comp, "house": house, "annual": annual}
 
     aggs = [_agg(f) for f in files]
     if not aggs:
@@ -355,6 +364,8 @@ def history_forecast_monthly(files: list[str | Path]) -> dict:
             "rooms_occ": round(full["rooms"].get(ym, 0.0), 2),
             "guests": round(full["pax"].get(ym, 0.0), 2),
             "rooms_avail": round(full["avail"].get(ym, 0.0), 2),
+            "comp_rooms": round(full["comp"].get(ym, 0.0), 2),
+            "house_use_rooms": round(full["house"].get(ym, 0.0), 2),
         }
     return out
 

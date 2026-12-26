@@ -335,6 +335,11 @@ class OtbMonthly(Base):
     rooms_occ: Mapped[Decimal] = mapped_column(Numeric(15, 2), server_default="0")
     guests: Mapped[Decimal] = mapped_column(Numeric(15, 2), server_default="0")
     rooms_avail: Mapped[Decimal] = mapped_column(Numeric(15, 2), server_default="0")
+    # Cortesías (COMPLIMENTARY_ROOMS) y uso de casa (HOUSE_USE_ROOMS), que Opera
+    # cuenta DENTRO de rooms_occ. NULL = corte cargado antes de guardarlas: no
+    # se sabe cuántas eran, y la pantalla lo muestra como "—", no como 0.
+    comp_rooms: Mapped[Decimal | None] = mapped_column(Numeric(15, 2), nullable=True)
+    house_use_rooms: Mapped[Decimal | None] = mapped_column(Numeric(15, 2), nullable=True)
 
 
 class OtbDaily(Base):
