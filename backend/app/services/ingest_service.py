@@ -240,13 +240,41 @@ async def ingest_day(
         else:
             # Cada asiento tiene que traer líneas. Uno vacío entre varios buenos
             # haría entrar el día incompleto sin que nada lo diga.
-            vacios = [Path(f).name for f in cls["integrity"]
-                      if not integ.parse_integrity_lines(f)]
+            vacios, en_cero = [], []
+            for f in cls["integrity"]:
+                lineas = integ.parse_integrity_lines(f)
+                if not lineas:
+                    vacios.append(Path(f).name)
+                    continue
+                # ⚠️ Un mayor con LÍNEAS y sin MONTOS no existe: un asiento sin
+                # importe no es un asiento. Si pasa, es que el emisor renombró
+                # las columnas de importe y cada lookup devolvió None.
+                #
+                # Esto ocurrió el 2026-12-29: 119 líneas entraron con cuenta,
+                # detalle y TCode correctos y TODOS los montos en cero. Cargó
+                # limpio, cuadró -- cero contra cero cuadra -- y el único
+                # síntoma fue el Tab 3 en $0,00 y 51 discrepancias en la
+                # auditoría, que no apuntan a la causa. El día quedó adentro,
+                # con cara de completo. Es el peor de los fallos mudos y la
+                # razón por la que esta comprobación existe.
+                if not any(l["deb_usd"] or l["cred_usd"] for l in lineas):
+                    en_cero.append((Path(f).name, len(lineas)))
             if vacios:
                 problems.append(
                     "Integrity: " + ", ".join(f"'{n}'" for n in vacios)
                     + (" se leyó pero trae 0 líneas." if len(vacios) == 1
                        else " se leyeron pero traen 0 líneas.")
+                )
+            if en_cero:
+                detalle = ", ".join(f"'{n}' ({c} líneas)" for n, c in en_cero)
+                problems.append(
+                    f"Integrity: {detalle} se leyó con todas las líneas en CERO. "
+                    "La cuenta y el detalle se leyeron bien, así que el archivo "
+                    "es el correcto: lo que no se encontró son las columnas de "
+                    "importe. Es señal de que el emisor les cambió el nombre "
+                    "(se buscan 'Débitos Dol' y 'Créditos Dol', en cualquier "
+                    "combinación de mayúsculas y acentos). Mandá el archivo "
+                    "para agregar los nombres nuevos."
                 )
     if problems:
         raise ValueError(
