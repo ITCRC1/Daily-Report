@@ -58,6 +58,39 @@ def _header_index(rows: list[list]) -> int | None:
     return None
 
 
+def _columnas_de_importe(header: list[str]) -> dict[str, int]:
+    """Ubica las 4 columnas de plata por SIGNIFICADO, no por nombre exacto.
+
+    ⚠️ Van cuatro veces que el emisor le cambia el nombre a estas columnas, y
+    cada vez el día entra con TODO en cero -- se lee la cuenta, el detalle y el
+    TCode, y no se lee un centavo. Cuadra, porque cero contra cero cuadra.
+    Por eso no se compara contra una lista de nombres: se busca el LADO del
+    asiento y la MONEDA, que es lo único que no puede cambiar sin que la
+    columna deje de ser lo que es.
+
+        'Débitos Dol'       (hasta nov-2026)
+        'DÉBITOS DOL'       (desde el 09-dic, en mayúsculas)
+        'DÉBITO DÓLARES'    (desde el 29-dic, singular y moneda completa)
+
+    'DÉBITO NATIVO' se descarta a propósito: es la moneda del documento, no
+    colones ni dólares, y confundirla mete el monto en la columna equivocada.
+    """
+    LADO = (("deb", ("debito", "debe")), ("cred", ("credito", "haber")))
+    MONEDA = (("usd", ("dolar", "dol", "usd")), ("col", ("colon", "col", "crc")))
+    mapa: dict[str, int] = {}
+    for i, h in enumerate(header):
+        if "nativo" in h:
+            continue
+        lado = next((k for k, pal in LADO if any(p in h for p in pal)), None)
+        if lado is None:
+            continue
+        moneda = next((k for k, pal in MONEDA if any(p in h for p in pal)), None)
+        if moneda is None:
+            continue
+        mapa.setdefault(f"{lado}_{moneda}", i)
+    return mapa
+
+
 def find_sheet(wb) -> str | None:
     """Nombre de la hoja del mayor dentro de un workbook ya abierto, o None.
 
@@ -132,6 +165,12 @@ def parse_integrity_lines(path: str | Path, sheet: str | None = None) -> list[di
         i = col.get(norm(name))
         return r[i] if i is not None and i < len(r) else None
 
+    imp = _columnas_de_importe(header)
+
+    def monto(r, clave):
+        i = imp.get(clave)
+        return _num(r[i]) if i is not None and i < len(r) else 0.0
+
     out = []
     for r in rows[hdr + 1:]:
         if not any(c not in (None, "") for c in r):
@@ -150,10 +189,10 @@ def parse_integrity_lines(path: str | Path, sheet: str | None = None) -> list[di
             "detalle": str(cell(r, "Detalle")).strip() if cell(r, "Detalle") else None,
             "moneda_fuente": str(cell(r, "Moneda")).strip() if cell(r, "Moneda") else None,
             "tc": _num(cell(r, "T.C.")) or None,
-            "deb_col": _num(cell(r, "Débitos Col")),
-            "cred_col": _num(cell(r, "Créditos Col")),
-            "deb_usd": _num(cell(r, "Débitos Dol")),
-            "cred_usd": _num(cell(r, "Créditos Dol")),
+            "deb_col": monto(r, "deb_col"),
+            "cred_col": monto(r, "cred_col"),
+            "deb_usd": monto(r, "deb_usd"),
+            "cred_usd": monto(r, "cred_usd"),
             # `tcode` queda en None cuando la línea trae VARIOS códigos: el
             # monto es uno solo para todos y repartirlo sería inventar el dato
             # que la auditoría existe para encontrar. La lista completa va en

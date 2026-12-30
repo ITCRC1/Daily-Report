@@ -22,9 +22,15 @@ from app.services.ingest_service import _classify
 
 BUENAS = ["CUENTA", "NOMBRE CUENTA", "CENTRO DE COSTO", "REFERENCIA", "DETALLE",
           "MONEDA", "T.C.", "DÉBITOS DOL", "CRÉDITOS DOL"]
-# Las mismas columnas con los importes renombrados: es lo que llegó el 29-dic.
+# Las mismas columnas con los importes irreconocibles. Desde que las columnas
+# de plata se ubican por significado (ver test_integrity_columnas_de_importe),
+# 'DEBE USD' o 'DÉBITO DÓLARES' ya se entienden -- hay que quitarles la MONEDA
+# para que el lector no pueda resolverlas, que es el caso que queda vivo: si
+# el emisor deja 'DEBE' y 'HABER' a secas, no hay forma de saber si el monto
+# está en colones o en dólares, y meterlo en la columna equivocada sería peor
+# que no meterlo.
 RENOMBRADAS = ["CUENTA", "NOMBRE CUENTA", "CENTRO DE COSTO", "REFERENCIA", "DETALLE",
-               "MONEDA", "T.C.", "DEBE USD", "HABER USD"]
+               "MONEDA", "T.C.", "DEBE", "HABER"]
 
 
 def _libro(columnas) -> BytesIO:
